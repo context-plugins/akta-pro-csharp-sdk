@@ -1,0 +1,47 @@
+using System;
+using System.Diagnostics.CodeAnalysis;
+using System.Threading.Tasks;
+using AktaPro.Core.ErrorResponse;
+using AktaPro.Core.Models;
+
+namespace AktaPro.Errors;
+
+public sealed class GetSocialPostsError : ApiError
+{
+    private readonly Optional<RawError> _noContentValue;
+
+    private GetSocialPostsError(Optional<RawError> noContentValue, Optional<RawError> fallback) : base(fallback)
+    {
+        _noContentValue = noContentValue;
+    }
+
+    private static GetSocialPostsError AsNoContent(RawError value) => new(Optional<RawError>.Some(value), default);
+
+    private static GetSocialPostsError AsFallback(RawError value) => new(default, Optional<RawError>.Some(value));
+
+    public bool TryGetNoContent([NotNullWhen(true)] out RawError? value) => _noContentValue.TryGetValue(out value);
+
+    public TResult Match<TResult>(Func<RawError, TResult> onNoContent, Func<RawError, TResult> otherwise) =>
+        this switch
+        {
+            _ when TryGetNoContent(out var noContentValue) => onNoContent(noContentValue),
+            _ when TryGetRawError(out var fallback) => otherwise(fallback),
+            _ => throw new InvalidOperationException($"{nameof(GetSocialPostsError)} holds no value.")
+        };
+
+    public void Match(Action<RawError> onNoContent, Action<RawError> otherwise)
+    {
+        if (TryGetNoContent(out var noContentValue)) onNoContent(noContentValue);
+        else if (TryGetRawError(out var fallback)) otherwise(fallback);
+        else throw new InvalidOperationException($"{nameof(GetSocialPostsError)} holds no value.");
+    }
+
+    private static Task<GetSocialPostsError> Create(FailedResponse response) =>
+        response.StatusCode switch
+        {
+            401 => response.RawBody().As(AsNoContent),
+            _ => response.RawBody().As(AsFallback)
+        };
+
+    internal static ApiErrorResponse<GetSocialPostsError> Response { get; } = new(Create);
+}
